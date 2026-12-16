@@ -15,11 +15,10 @@ permissions:
   contents: read
 
 jobs:
-  aosp-install-launch-test:
-    name: Build, install and launch on Android Emulator
-    # Use Intel macOS so the x86_64 Android emulator runs on a matching host architecture.
-    runs-on: macos-15-intel
-    timeout-minutes: 45
+  build-apk:
+    name: Build APK on Ubuntu
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -30,15 +29,40 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle
+      - name: Build with Gradle cache
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
 
-      - name: Build the exact debug APK
+      - name: Assemble debug APK
         run: gradle --no-daemon assembleDebug
 
-      - name: Verify APK exists
+      - name: Verify APK
+        run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload APK for emulator test
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudvm-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  aosp-install-launch-test:
+    name: Install and launch on Android Emulator
+    needs: build-apk
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - name: Download built APK
+        uses: actions/download-artifact@v4
+        with:
+          name: cloudvm-debug-apk
+          path: app/build/outputs/apk/debug
+
+      - name: Verify downloaded APK
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
           ls -lh app/build/outputs/apk/debug/app-debug.apk
@@ -81,8 +105,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: CloudVM-AOSP-test-evidence
-          path: |
-            test-results/
-            app/build/outputs/apk/debug/app-debug.apk
+          path: test-results/
           if-no-files-found: warn
           retention-days: 14
