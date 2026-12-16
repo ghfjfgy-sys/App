@@ -1,0 +1,46 @@
+name: Cloud VM - AOSP (Android)
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner_os:
+        description: 'Android API Level'
+        required: true
+        default: 'android-34'
+      duration_minutes:
+        description: 'Session duration (minutes, max 350)'
+        required: true
+        default: '120'
+      access_mode:
+        description: 'Access Mode (novnc or ssh)'
+        required: true
+        default: 'novnc'
+
+jobs:
+  cloud-vm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install Android Emulator & noVNC
+        run: |
+          sudo apt-get update -y
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y xvfb x11vnc novnc websockify curl
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "system-images;${{ inputs.runner_os }};google_apis;x86_64" "emulator"
+          echo "no" | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n cloud_aosp -k "system-images;${{ inputs.runner_os }};google_apis;x86_64" --force
+          Xvfb :1 -screen 0 1080x1920x24 &
+          export DISPLAY=:1
+          nohup $ANDROID_HOME/emulator/emulator -avd cloud_aosp -no-audio -gpu swiftshader_indirect -no-snapshot > /tmp/emu.log 2>&1 &
+          x11vnc -display :1 -forever -nopw -rfbport 5901 &
+          websockify -D --web=/usr/share/novnc/ 6080 localhost:5901
+          curl -L https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
+          chmod +x /tmp/cloudflared
+          nohup /tmp/cloudflared tunnel --url http://localhost:6080 > /tmp/cf.log 2>&1 &
+          sleep 8
+          TUNNEL_URL=$(grep -o 'https://[a-zA-Z0-9-]*\.trycloudflare\.com' /tmp/cf.log | head -n 1)
+          echo "AOSP WEB GUI URL: ${TUNNEL_URL}/vnc.html?autoconnect=true"
+          sleep $(( ${{ inputs.duration_minutes }} * 60 ))
