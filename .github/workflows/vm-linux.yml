@@ -57,7 +57,7 @@ jobs:
 
           # Install a real browser in the remote desktop (runner images vary).
           if ! command -v firefox >/dev/null 2>&1; then
-            wget -q https://download.mozilla.org/?product=firefox-latest-ssl&os=linux64&lang=en-US -O /tmp/firefox.tar.bz2
+            wget -q 'https://download.mozilla.org/?product=firefox-latest-ssl&os=linux64&lang=en-US' -O /tmp/firefox.tar.bz2
             sudo tar -xjf /tmp/firefox.tar.bz2 -C /opt
             sudo ln -sf /opt/firefox/firefox /usr/local/bin/firefox
           fi
