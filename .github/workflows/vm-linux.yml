@@ -44,6 +44,10 @@ jobs:
         run: |
           set -Eeuo pipefail
           if [ '${{ github.event.repository.private }}' != 'true' ]; then
+            echo 'Set this repository to Private before exposing a remote desktop; otherwise the tunnel URL and VNC password are visible in public Actions logs.'
+            exit 1
+          fi
+          if [ '${{ github.event.repository.private }}' != 'true' ]; then
             echo 'For safety, set this repository to Private before exposing a remote desktop. The tunnel URL and VNC password would otherwise be visible in public Actions logs.'
             exit 1
           fi
