@@ -1,8 +1,7 @@
 name: Build CloudVM APKs
 
 on:
-  push:
-    branches: [ "main" ]
+  # Automatic builds are disabled; run manually when a signed/release APK is needed.
   workflow_dispatch:
 
 permissions:
