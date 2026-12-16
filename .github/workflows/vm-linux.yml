@@ -43,6 +43,10 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
+          if [ '${{ github.event.repository.private }}' != 'true' ]; then
+            echo 'For safety, set this repository to Private before exposing a remote desktop. The tunnel URL and VNC password would otherwise be visible in public Actions logs.'
+            exit 1
+          fi
           sudo apt-get update -y
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
             xfce4 xfce4-goodies dbus-x11 tigervnc-standalone-server \
