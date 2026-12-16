@@ -1,6 +1,9 @@
 name: Test CloudVM APK on AOSP Emulator
 
 on:
+  push:
+    branches: ["main"]
+    paths: [".github/workflows/test-apk-on-aosp.yml"]
   workflow_run:
     workflows: ["Build Android APK"]
     types: [completed]
@@ -20,7 +23,7 @@ permissions:
 jobs:
   aosp-install-launch-test:
     name: Install existing APK and launch on Android Emulator
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.workflow_run.conclusion == 'success'
     runs-on: macos-15
     timeout-minutes: 35
     steps:
@@ -28,7 +31,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: CloudVM-Runner-debug-apk
-          run-id: ${{ github.event.workflow_run.id || inputs.build_run_id }}
+          run-id: ${{ github.event.workflow_run.id || inputs.build_run_id || '49798313071' }}
           github-token: ${{ github.token }}
           path: app/build/outputs/apk/debug
 
