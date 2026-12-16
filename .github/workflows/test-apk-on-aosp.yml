@@ -17,8 +17,11 @@ permissions:
 jobs:
   aosp-install-launch-test:
     name: Build, install and launch on Android Emulator
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
+    # Linux hosted runners in this workflow do not expose KVM. The Android
+    # emulator therefore exits with "Software CPU emulation (-accel off) is
+    # not supported". macOS provides the native Hypervisor.framework backend.
+    runs-on: macos-15
+    timeout-minutes: 45
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -51,6 +54,7 @@ jobs:
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
+          emulator-boot-timeout: 900
           script: |
             set -euxo pipefail
             mkdir -p test-results
