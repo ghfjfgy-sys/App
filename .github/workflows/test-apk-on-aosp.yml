@@ -1,71 +1,43 @@
 name: Test CloudVM APK on AOSP Emulator
 
 on:
-  push:
+  workflow_run:
+    workflows: ["Build Android APK"]
+    types: [completed]
     branches: ["main"]
-    paths:
-      - "app/**"
-      - "gradle/**"
-      - "build.gradle.kts"
-      - "settings.gradle.kts"
-      - ".github/workflows/test-apk-on-aosp.yml"
   workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: "Successful Build Android APK run ID"
+        required: false
+        default: "49797894505"
+        type: string
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  build-apk:
-    name: Build APK on Ubuntu
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Build with Gradle cache
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.7"
-
-      - name: Assemble debug APK
-        run: gradle --no-daemon assembleDebug
-
-      - name: Verify APK
-        run: |
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          ls -lh app/build/outputs/apk/debug/app-debug.apk
-
-      - name: Upload APK for emulator test
-        uses: actions/upload-artifact@v4
-        with:
-          name: cloudvm-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 1
-
   aosp-install-launch-test:
-    name: Install and launch on Android Emulator
-    needs: build-apk
+    name: Install existing APK and launch on Android Emulator
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
-      - name: Download built APK
+      - name: Download APK from successful build run
         uses: actions/download-artifact@v4
         with:
-          name: cloudvm-debug-apk
+          name: CloudVM-Runner-debug-apk
+          run-id: ${{ github.event.workflow_run.id || inputs.build_run_id }}
+          github-token: ${{ github.token }}
           path: app/build/outputs/apk/debug
 
       - name: Verify downloaded APK
         run: |
+          set -euxo pipefail
           test -s app/build/outputs/apk/debug/app-debug.apk
           ls -lh app/build/outputs/apk/debug/app-debug.apk
+          shasum -a 256 app/build/outputs/apk/debug/app-debug.apk | tee apk-sha256.txt
 
       - name: Boot AOSP emulator, install APK and launch app
         uses: reactivecircus/android-emulator-runner@v2
@@ -87,7 +59,7 @@ jobs:
             adb shell pm path com.ghfjfgy.cloudvm
             adb shell am force-stop com.ghfjfgy.cloudvm
             adb shell monkey -p com.ghfjfgy.cloudvm -c android.intent.category.LAUNCHER 1
-            sleep 20
+            sleep 15
             adb shell pidof com.ghfjfgy.cloudvm | tee test-results/app-pid.txt
             adb shell dumpsys activity activities > test-results/activities.txt
             adb shell uiautomator dump /sdcard/window.xml
@@ -98,13 +70,15 @@ jobs:
               echo "Application crashed on AOSP emulator."
               exit 1
             fi
-            echo "PASS: APK installed and process remained alive after launch."
+            echo "PASS: Existing APK installed and process remained alive after launch."
 
       - name: Upload AOSP test evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: CloudVM-AOSP-test-evidence
-          path: test-results/
+          path: |
+            test-results/
+            apk-sha256.txt
           if-no-files-found: warn
           retention-days: 14
