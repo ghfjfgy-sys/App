@@ -1,0 +1,39 @@
+name: Cloud VM - macOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner_os:
+        description: 'macOS Version'
+        required: true
+        default: 'macos-15'
+      duration_minutes:
+        description: 'Session duration (minutes, max 350)'
+        required: true
+        default: '120'
+      access_mode:
+        description: 'Access Mode (novnc or ssh)'
+        required: true
+        default: 'novnc'
+
+jobs:
+  cloud-vm:
+    runs-on: ${{ inputs.runner_os }}
+    timeout-minutes: 355
+    steps:
+      - name: Setup tmate SSH
+        uses: mxschmitt/action-tmate@v3
+        if: inputs.access_mode == 'ssh'
+        with:
+          limit-access-to-actor: false
+      - name: Setup VNC + noVNC + Cloudflare Tunnel
+        if: inputs.access_mode == 'novnc'
+        run: |
+          brew install novnc cloudflared
+          sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart -activate -configure -access -on -restart -agent -privs -all
+          websockify -D --web=/opt/homebrew/opt/novnc/libexec 6080 localhost:5900
+          nohup cloudflared tunnel --url http://localhost:6080 > /tmp/cf.log 2>&1 &
+          sleep 6
+          TUNNEL_URL=$(grep -o 'https://[a-zA-Z0-9-]*\.trycloudflare\.com' /tmp/cf.log | head -n 1)
+          echo "WEB GUI URL: ${TUNNEL_URL}/vnc.html?autoconnect=true"
+          sleep $(( ${{ inputs.duration_minutes }} * 60 ))
