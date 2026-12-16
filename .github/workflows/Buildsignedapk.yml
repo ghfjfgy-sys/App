@@ -1,4 +1,4 @@
-name: Build Signed Release APK
+name: Build CloudVM APKs
 
 on:
   push:
@@ -48,15 +48,45 @@ jobs:
             } >> "$GITHUB_ENV"
             echo "Release APK will be signed with the configured repository keystore."
           else
-            echo "::warning::No release keystore secrets configured. Building an unsigned release APK; configure RELEASE_KEYSTORE_BASE64, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS, and RELEASE_KEY_PASSWORD for signed releases."
+            echo "::warning::No release signing secrets. Release APK will be unsigned; the debug APK remains installable for testing."
           fi
 
-      - name: Build Release APK
-        run: gradle assembleRelease --no-daemon
+      - name: Build Debug and Release APKs
+        run: gradle assembleDebug assembleRelease --no-daemon
 
-      - name: Upload Release APK Artifact
+      - name: Locate and stage APK files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/debug artifacts/release
+          echo "APK files produced by Gradle:"
+          find app/build/outputs/apk -type f -name '*.apk' -print
+          DEBUG_APK="$(find app/build/outputs/apk -type f -path '*/debug/*.apk' -print -quit)"
+          RELEASE_APK="$(find app/build/outputs/apk -type f -path '*/release/*.apk' -print -quit)"
+          if [[ -z "$DEBUG_APK" ]]; then
+            echo "::error::Debug APK was not generated."
+            exit 1
+          fi
+          if [[ -z "$RELEASE_APK" ]]; then
+            echo "::error::Release APK was not generated."
+            exit 1
+          fi
+          cp "$DEBUG_APK" artifacts/debug/CloudVM-debug.apk
+          cp "$RELEASE_APK" artifacts/release/CloudVM-release.apk
+          ls -lh artifacts/debug artifacts/release
+
+      - name: Upload installable Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: CloudVM-Runner-release-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          name: CloudVM-Runner-debug-installable
+          path: artifacts/debug/CloudVM-debug.apk
           if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CloudVM-Runner-release
+          path: artifacts/release/CloudVM-release.apk
+          if-no-files-found: error
+          retention-days: 14
