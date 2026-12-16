@@ -5,6 +5,9 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -22,26 +25,33 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Prepare Release Keystore
+      - name: Prepare release signing (optional)
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        shell: bash
         run: |
-          if [ -n "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 -d > "$GITHUB_WORKSPACE/release.jks"
-            echo "RELEASE_STORE_FILE=$GITHUB_WORKSPACE/release.jks" >> $GITHUB_ENV
-            echo "RELEASE_STORE_PASSWORD=${{ secrets.RELEASE_STORE_PASSWORD }}" >> $GITHUB_ENV
-            echo "RELEASE_KEY_ALIAS=${{ secrets.RELEASE_KEY_ALIAS }}" >> $GITHUB_ENV
-            echo "RELEASE_KEY_PASSWORD=${{ secrets.RELEASE_KEY_PASSWORD }}" >> $GITHUB_ENV
+          set -euo pipefail
+          if [[ -n "$RELEASE_KEYSTORE_BASE64" ]]; then
+            if [[ -z "$RELEASE_STORE_PASSWORD" || -z "$RELEASE_KEY_ALIAS" || -z "$RELEASE_KEY_PASSWORD" ]]; then
+              echo "::error::Keystore is configured but one or more signing secrets are missing."
+              exit 1
+            fi
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/release.jks"
+            {
+              echo "RELEASE_STORE_FILE=$GITHUB_WORKSPACE/release.jks"
+              echo "RELEASE_STORE_PASSWORD=$RELEASE_STORE_PASSWORD"
+              echo "RELEASE_KEY_ALIAS=$RELEASE_KEY_ALIAS"
+              echo "RELEASE_KEY_PASSWORD=$RELEASE_KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "Release APK will be signed with the configured repository keystore."
           else
-            keytool -genkeypair -v -keystore "$GITHUB_WORKSPACE/release.jks" \
-              -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 \
-              -alias cloudvm-release -storepass "cloudvm2026" -keypass "cloudvm2026" \
-              -dname "CN=CloudVM Runner, OU=Mobile, O=ghfjfgy, L=Damascus, C=SY"
-            echo "RELEASE_STORE_FILE=$GITHUB_WORKSPACE/release.jks" >> $GITHUB_ENV
-            echo "RELEASE_STORE_PASSWORD=cloudvm2026" >> $GITHUB_ENV
-            echo "RELEASE_KEY_ALIAS=cloudvm-release" >> $GITHUB_ENV
-            echo "RELEASE_KEY_PASSWORD=cloudvm2026" >> $GITHUB_ENV
+            echo "::warning::No release keystore secrets configured. Building an unsigned release APK; configure RELEASE_KEYSTORE_BASE64, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS, and RELEASE_KEY_PASSWORD for signed releases."
           fi
 
-      - name: Build Signed Release APK
+      - name: Build Release APK
         run: gradle assembleRelease --no-daemon
 
       - name: Upload Release APK Artifact
@@ -49,3 +59,4 @@ jobs:
         with:
           name: CloudVM-Runner-release-apk
           path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
