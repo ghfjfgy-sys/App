@@ -10,7 +10,7 @@ on:
       build_run_id:
         description: "Successful Build Android APK run ID"
         required: false
-        default: "49797894505"
+        default: "49798313071"
         type: string
 
 permissions:
@@ -21,7 +21,7 @@ jobs:
   aosp-install-launch-test:
     name: Install existing APK and launch on Android Emulator
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 35
     steps:
       - name: Download APK from successful build run
@@ -44,7 +44,7 @@ jobs:
         with:
           api-level: 34
           target: google_apis
-          arch: x86_64
+          arch: arm64-v8a
           profile: pixel_2
           emulator-options: -no-window -no-snapshot -wipe-data -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
