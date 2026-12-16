@@ -475,6 +475,7 @@ private fun RunCard(run: VmRun, onOpen: (String) -> Unit, onCancel: (Long) -> Un
                 StatusPill(run.status)
             }
             if (run.sshCommand != null) Text(run.sshCommand, color = Color(0xFF53627A), style = MaterialTheme.typography.bodySmall)
+            if (run.connectUrl?.contains("trycloudflare.com") == true) Text("كلمة مرور سطح المكتب: cloudvm", color = Color(0xFF64718A), style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { onOpen(run.connectUrl ?: run.htmlUrl) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) {
                     Text(if (run.connectUrl != null) "فتح الاتصال" else "عرض سجل التشغيل")
