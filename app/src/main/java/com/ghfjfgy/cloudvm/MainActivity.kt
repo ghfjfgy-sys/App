@@ -40,6 +40,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.util.zip.ZipInputStream
 import java.util.concurrent.TimeUnit
 
 enum class OsType(val displayName: String, val workflowFile: String, val versions: List<String>, val defaultMode: String) {
@@ -114,7 +116,21 @@ class GitHubApi(private val token: String, private val repo: String) {
             }
             val jid = jobId ?: return Pair(null, null)
             client.newCall(req("https://api.github.com/repos/$repo/actions/jobs/$jid/logs").get().build()).execute().use { r ->
-                val txt = r.body?.string().orEmpty()
+                if (!r.isSuccessful) return Pair(null, null)
+                // GitHub returns job logs as a ZIP archive, not plain text.
+                val archive = r.body?.bytes() ?: ByteArray(0)
+                val logText = StringBuilder()
+                ZipInputStream(ByteArrayInputStream(archive)).use { zip ->
+                    var entry = zip.nextEntry
+                    while (entry != null) {
+                        if (!entry.isDirectory) {
+                            logText.append(String(zip.readBytes(), Charsets.UTF_8)).append('\n')
+                        }
+                        zip.closeEntry()
+                        entry = zip.nextEntry
+                    }
+                }
+                val txt = logText.toString()
                 val web = Regex("https://[a-zA-Z0-9-]+\\.trycloudflare\\.com(?:/vnc\\.html\\?autoconnect=true)?").find(txt)?.value
                     ?: Regex("https://tmate\\.io/t/[a-zA-Z0-9]+").find(txt)?.value
                 val ssh = Regex("ssh [a-zA-Z0-9]+@[a-zA-Z0-9.-]+\\.tmate\\.io").find(txt)?.value
