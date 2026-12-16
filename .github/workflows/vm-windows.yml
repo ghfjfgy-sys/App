@@ -78,7 +78,6 @@ jobs:
 
           py -m pip install --disable-pip-version-check websockify
           git clone --depth 1 https://github.com/novnc/noVNC.git C:\noVNC
-
           $websockify = Start-Process -FilePath 'py' -ArgumentList '-m websockify --web C:\noVNC 6080 127.0.0.1:5900' -PassThru -WindowStyle Hidden
           if (!$websockify) { throw 'Could not start noVNC WebSocket proxy.' }
 
@@ -91,83 +90,19 @@ jobs:
           $url = $null
           for ($i = 0; $i -lt 60; $i++) {
             Start-Sleep -Seconds 2
-            if (Test-Path $cfLog) {
-              $match = Select-String -Path $cfLog -Pattern 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' -AllMatches | Select-Object -First 1
-              if ($match) { $url = $match.Matches[0].Value; break }
+            foreach ($log in @($cfLog, $cfErr)) {
+              if (Test-Path $log) {
+                $match = Select-String -Path $log -Pattern 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' -AllMatches | Select-Object -First 1
+                if ($match) { $url = $match.Matches[0].Value; break }
+              }
             }
-            if (Test-Path $cfErr) {
-              $match = Select-String -Path $cfErr -Pattern 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' -AllMatches | Select-Object -First 1
-              if ($match) { $url = $match.Matches[0].Value; break }
-            }
+            if ($url) { break }
           }
-          if (!$url) {
-            if (Test-Path $cfLog) { Get-Content $cfLog }
-            if (Test-Path $cfErr) { Get-Content $cfErr }
-            throw 'Cloudflare tunnel did not become ready.'
-          }
+          if (!$url) { throw 'Cloudflare tunnel did not become ready.' }
 
           Write-Output "CLOUDVM_DESKTOP_URL=$url/vnc.html?autoconnect=true&resize=scale"
           Write-Output 'Windows desktop ready. Use Start menu to open CMD, PowerShell, Edge and installed programs.'
 
-      # Keep this separate so the app can read the URL from completed-step logs
-      # while the runner remains active in the following step.
-      - name: Keep Windows desktop alive
-        if: inputs.access_mode == 'novnc'
-        shell: pwsh
-        run: |
-          Start-Sleep -Seconds ([int]'${{ inputs.duration_minutes }}' * 60)
-) { throw 'Desktop password must be exactly 8 letters or digits.' }
-          $ProgressPreference = 'SilentlyContinue'
-
-          $msi = Join-Path $env:TEMP 'tightvnc.msi'
-          Invoke-WebRequest 'https://www.tightvnc.com/download/2.8.85/tightvnc-2.8.85-gpl-setup-64bit.msi' -OutFile $msi
-          $msiArgs = '/i "{0}" /qn /norestart ADDLOCAL=Server SERVER_REGISTER_AS_SERVICE=1 SERVER_ADD_FIREWALL_EXCEPTION=1 SET_USEVNCAUTHENTICATION=1 VALUE_OF_USEVNCAUTHENTICATION=1 SET_PASSWORD=1 VALUE_OF_PASSWORD=cloudvm' -f $msi
-          $proc = Start-Process msiexec.exe -ArgumentList $msiArgs -Wait -PassThru
-          if ($proc.ExitCode -notin @(0, 3010)) { throw "TightVNC installation failed: $($proc.ExitCode)" }
-
-          $tvn = 'C:\Program Files\TightVNC\tvnserver.exe'
-          if (!(Test-Path $tvn)) { throw 'TightVNC server executable was not installed.' }
-          & $tvn -install -silent
-          & $tvn -start -silent
-          Start-Sleep -Seconds 3
-          if (!(Get-Service tvnserver -ErrorAction SilentlyContinue)) { throw 'TightVNC service was not registered.' }
-
-          py -m pip install --disable-pip-version-check websockify
-          git clone --depth 1 https://github.com/novnc/noVNC.git C:\noVNC
-
-          $websockify = Start-Process -FilePath 'py' -ArgumentList '-m websockify --web C:\noVNC 6080 127.0.0.1:5900' -PassThru -WindowStyle Hidden
-          if (!$websockify) { throw 'Could not start noVNC WebSocket proxy.' }
-
-          $cf = Join-Path $env:TEMP 'cloudflared.exe'
-          Invoke-WebRequest 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe' -OutFile $cf
-          $cfLog = Join-Path $env:TEMP 'cloudflared.log'
-          $cfErr = Join-Path $env:TEMP 'cloudflared-error.log'
-          $tunnel = Start-Process -FilePath $cf -ArgumentList 'tunnel --no-autoupdate --url http://127.0.0.1:6080' -PassThru -WindowStyle Hidden -RedirectStandardOutput $cfLog -RedirectStandardError $cfErr
-
-          $url = $null
-          for ($i = 0; $i -lt 60; $i++) {
-            Start-Sleep -Seconds 2
-            if (Test-Path $cfLog) {
-              $match = Select-String -Path $cfLog -Pattern 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' -AllMatches | Select-Object -First 1
-              if ($match) { $url = $match.Matches[0].Value; break }
-            }
-            if (Test-Path $cfErr) {
-              $match = Select-String -Path $cfErr -Pattern 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' -AllMatches | Select-Object -First 1
-              if ($match) { $url = $match.Matches[0].Value; break }
-            }
-          }
-          if (!$url) {
-            if (Test-Path $cfLog) { Get-Content $cfLog }
-            if (Test-Path $cfErr) { Get-Content $cfErr }
-            throw 'Cloudflare tunnel did not become ready.'
-          }
-
-          Write-Output "CLOUDVM_DESKTOP_URL=$url/vnc.html?autoconnect=true&resize=scale"
-          Write-Output 'CLOUDVM_VNC_PASSWORD=cloudvm'
-          Write-Output 'Windows desktop ready. Use Start menu to open CMD, PowerShell, Edge and installed programs.'
-
-      # Keep this separate so the app can read the URL from completed-step logs
-      # while the runner remains active in the following step.
       - name: Keep Windows desktop alive
         if: inputs.access_mode == 'novnc'
         shell: pwsh
