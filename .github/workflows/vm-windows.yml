@@ -44,11 +44,14 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $ProgressPreference = 'SilentlyContinue'
+          if ('${{ github.event.repository.private }}' -ne 'true') {
+            throw 'Set this repository to Private before exposing a remote desktop; otherwise the tunnel URL and VNC password are visible in public Actions logs.'
+          }
 
           $msi = Join-Path $env:TEMP 'tightvnc.msi'
           Invoke-WebRequest 'https://www.tightvnc.com/download/2.8.85/tightvnc-2.8.85-gpl-setup-64bit.msi' -OutFile $msi
-          $args = '/i "{0}" /qn /norestart ADDLOCAL=Server SERVER_REGISTER_AS_SERVICE=1 SERVER_ADD_FIREWALL_EXCEPTION=1 SET_USEVNCAUTHENTICATION=1 VALUE_OF_USEVNCAUTHENTICATION=1 SET_PASSWORD=1 VALUE_OF_PASSWORD=cloudvm' -f $msi
-          $proc = Start-Process msiexec.exe -ArgumentList $args -Wait -PassThru
+          $msiArgs = '/i "{0}" /qn /norestart ADDLOCAL=Server SERVER_REGISTER_AS_SERVICE=1 SERVER_ADD_FIREWALL_EXCEPTION=1 SET_USEVNCAUTHENTICATION=1 VALUE_OF_USEVNCAUTHENTICATION=1 SET_PASSWORD=1 VALUE_OF_PASSWORD=cloudvm' -f $msi
+          $proc = Start-Process msiexec.exe -ArgumentList $msiArgs -Wait -PassThru
           if ($proc.ExitCode -notin @(0, 3010)) { throw "TightVNC installation failed: $($proc.ExitCode)" }
 
           $tvn = 'C:\Program Files\TightVNC\tvnserver.exe'
