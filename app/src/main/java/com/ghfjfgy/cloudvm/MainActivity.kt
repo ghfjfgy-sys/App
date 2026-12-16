@@ -344,7 +344,7 @@ private fun DashboardScreen(
                 Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("مرحباً، " + login, color = Color(0xFFDCE8FF), style = MaterialTheme.typography.titleMedium)
                     Text("أطلق بيئة عملك\nمن أي مكان.", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Surface(color = Color(0x332FFFFFF), shape = CircleShape) {
+                    Surface(color = Color.White.copy(alpha = 0.20f), shape = CircleShape) {
                         Text("● متصل بـ GitHub", color = Color.White, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium)
                     }
                 }
