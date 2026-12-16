@@ -22,7 +22,7 @@ jobs:
     name: Install existing APK and launch on Android Emulator
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: macos-15-intel
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - name: Download APK from successful build run
         uses: actions/download-artifact@v4
@@ -39,20 +39,31 @@ jobs:
           ls -lh app/build/outputs/apk/debug/app-debug.apk
           shasum -a 256 app/build/outputs/apk/debug/app-debug.apk | tee apk-sha256.txt
 
-      - name: Boot AOSP emulator, install APK and launch app
+      - name: Boot clean Android emulator, install APK and launch app
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 34
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -no-snapshot -wipe-data -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          emulator-boot-timeout: 900
+          emulator-boot-timeout: 1200
           script: |
             set -euxo pipefail
             mkdir -p test-results
+            adb reconnect offline || true
             adb wait-for-device
+            for i in $(seq 1 60); do
+              STATE="$(adb get-state 2>/dev/null || true)"
+              if [ "$STATE" = "device" ]; then
+                break
+              fi
+              adb reconnect offline || true
+              sleep 5
+            done
+            test "$(adb get-state)" = "device"
+            adb shell getprop sys.boot_completed | grep -q '^1$'
             adb shell getprop ro.build.version.release | tee test-results/android-version.txt
             adb shell getprop ro.build.fingerprint | tee test-results/build-fingerprint.txt
             adb install -r app/build/outputs/apk/debug/app-debug.apk
