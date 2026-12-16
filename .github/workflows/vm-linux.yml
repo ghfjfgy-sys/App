@@ -53,7 +53,24 @@ jobs:
           sudo apt-get update -y
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
             xfce4 xfce4-goodies dbus-x11 tigervnc-standalone-server \
-            novnc websockify curl
+            novnc websockify curl wget
+
+          # Install a real browser in the remote desktop (runner images vary).
+          if ! command -v firefox >/dev/null 2>&1; then
+            wget -q https://download.mozilla.org/?product=firefox-latest-ssl&os=linux64&lang=en-US -O /tmp/firefox.tar.bz2
+            sudo tar -xjf /tmp/firefox.tar.bz2 -C /opt
+            sudo ln -sf /opt/firefox/firefox /usr/local/bin/firefox
+          fi
+          mkdir -p "$HOME/.local/share/applications"
+          cat > "$HOME/.local/share/applications/firefox.desktop" <<'EOF'
+          [Desktop Entry]
+          Name=Firefox Web Browser
+          Comment=Browse the Internet
+          Exec=firefox %u
+          Terminal=false
+          Type=Application
+          Categories=Network;WebBrowser;
+          EOF
 
           mkdir -p "$HOME/.vnc"
           printf '%s\n' "$DESKTOP_PASSWORD" | vncpasswd -f > "$HOME/.vnc/passwd"
@@ -93,7 +110,7 @@ jobs:
           fi
 
           echo "CLOUDVM_DESKTOP_URL=${TUNNEL_URL}/vnc.html?autoconnect=true&resize=scale"
-          echo "Desktop ready: XFCE, terminal, file manager and browser can be launched inside the session."
+          echo "Desktop ready: XFCE, Firefox, terminal and file manager are available."
 
       # This is deliberately a separate step. GitHub only makes completed-step
       # logs reliably available while the job is still running; the app reads
