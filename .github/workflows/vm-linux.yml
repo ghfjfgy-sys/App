@@ -6,15 +6,26 @@ on:
       runner_os:
         description: 'Ubuntu Version'
         required: true
-        default: 'ubuntu-24.04'
+        type: choice
+        options:
+          - ubuntu-24.04
+          - ubuntu-22.04
+        default: ubuntu-24.04
       duration_minutes:
         description: 'Session duration (minutes, max 350)'
         required: true
         default: '120'
       access_mode:
-        description: 'Access Mode (novnc or ssh)'
+        description: 'Desktop or terminal access'
         required: true
-        default: 'novnc'
+        type: choice
+        options:
+          - novnc
+          - ssh
+        default: novnc
+
+permissions:
+  contents: read
 
 jobs:
   cloud-vm:
@@ -22,25 +33,68 @@ jobs:
     timeout-minutes: 355
     steps:
       - name: Setup tmate SSH
-        uses: mxschmitt/action-tmate@v3
         if: inputs.access_mode == 'ssh'
+        uses: mxschmitt/action-tmate@v3
         with:
-          limit-access-to-actor: false
-      - name: Setup XFCE Desktop + noVNC + Cloudflare Tunnel
+          limit-access-to-actor: true
+
+      - name: Install and start interactive Linux desktop
         if: inputs.access_mode == 'novnc'
+        shell: bash
         run: |
+          set -Eeuo pipefail
           sudo apt-get update -y
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y xfce4 xfce4-goodies tigervnc-standalone-server novnc websockify curl
-          mkdir -p ~/.vnc
-          echo "cloudvm" | vncpasswd -f > ~/.vnc/passwd
-          chmod 600 ~/.vnc/passwd
-          vncserver :1 -geometry 1280x720 -depth 24
-          websockify -D --web=/usr/share/novnc/ 6080 localhost:5901
-          curl -L https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            xfce4 xfce4-goodies dbus-x11 tigervnc-standalone-server \
+            novnc websockify curl
+
+          mkdir -p "$HOME/.vnc"
+          printf '%s\n' 'cloudvm' | vncpasswd -f > "$HOME/.vnc/passwd"
+          chmod 600 "$HOME/.vnc/passwd"
+
+          cat > "$HOME/.vnc/xstartup" <<'EOF'
+          #!/bin/sh
+          unset SESSION_MANAGER
+          unset DBUS_SESSION_BUS_ADDRESS
+          exec startxfce4
+          EOF
+          chmod +x "$HOME/.vnc/xstartup"
+
+          vncserver -kill :1 >/dev/null 2>&1 || true
+          vncserver :1 -geometry 1600x900 -depth 24 -localhost no -SecurityTypes VncAuth
+
+          websockify --daemon --web=/usr/share/novnc/ 6080 127.0.0.1:5901
+
+          curl --fail --silent --show-error --location \
+            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
+            --output /tmp/cloudflared
           chmod +x /tmp/cloudflared
-          nohup /tmp/cloudflared tunnel --url http://localhost:6080 > /tmp/cf.log 2>&1 &
-          sleep 6
-          TUNNEL_URL=$(grep -o 'https://[a-zA-Z0-9-]*\.trycloudflare\.com' /tmp/cf.log | head -n 1)
-          echo "WEB GUI URL: ${TUNNEL_URL}/vnc.html?autoconnect=true"
-          echo "VNC PASSWORD: cloudvm"
-          sleep $(( ${{ inputs.duration_minutes }} * 60 ))
+          nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:6080 \
+            >/tmp/cloudflared.log 2>&1 </dev/null &
+
+          TUNNEL_URL=""
+          for attempt in $(seq 1 60); do
+            TUNNEL_URL="$(grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/cloudflared.log | head -n 1 || true)"
+            if [ -n "$TUNNEL_URL" ]; then break; fi
+            sleep 2
+          done
+
+          if [ -z "$TUNNEL_URL" ]; then
+            echo "Cloudflare tunnel did not become ready."
+            cat /tmp/cloudflared.log
+            exit 1
+          fi
+
+          echo "CLOUDVM_DESKTOP_URL=${TUNNEL_URL}/vnc.html?autoconnect=true&resize=scale"
+          echo "CLOUDVM_VNC_PASSWORD=cloudvm"
+          echo "Desktop ready: XFCE, terminal, file manager and browser can be launched inside the session."
+          echo "The desktop password is cloudvm."
+
+      # This is deliberately a separate step. GitHub only makes completed-step
+      # logs reliably available while the job is still running; the app reads
+      # the URL from this job log to open the desktop immediately.
+      - name: Keep interactive desktop alive
+        if: inputs.access_mode == 'novnc'
+        shell: bash
+        run: |
+          sleep $((${{ inputs.duration_minutes }} * 60))
