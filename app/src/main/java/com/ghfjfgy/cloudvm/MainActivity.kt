@@ -134,7 +134,8 @@ class GitHubApi(private val token: String, private val repo: String) {
                     }
                 }
                 val txt = logText.toString()
-                val web = Regex("https://[a-zA-Z0-9-]+\\.trycloudflare\\.com(?:/vnc\\.html\\?autoconnect=true)?").find(txt)?.value
+                val tunnel = Regex("https://[a-zA-Z0-9-]+\\.trycloudflare\\.com").find(txt)?.value
+                val web = tunnel?.let { "$it/vnc.html?autoconnect=true&resize=scale" }
                     ?: Regex("https://tmate\\.io/t/[a-zA-Z0-9]+").find(txt)?.value
                 val ssh = Regex("ssh [a-zA-Z0-9]+@[a-zA-Z0-9.-]+\\.tmate\\.io").find(txt)?.value
                 Pair(web, ssh)
