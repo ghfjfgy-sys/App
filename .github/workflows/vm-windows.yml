@@ -49,12 +49,23 @@ jobs:
           DESKTOP_PASSWORD: ${{ inputs.desktop_password }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:DESKTOP_PASSWORD -notmatch '^[A-Za-z0-9]{8}
           $ProgressPreference = 'SilentlyContinue'
+          if ($env:DESKTOP_PASSWORD -notmatch '^[A-Za-z0-9]{8}$') {
+            throw 'Desktop password must be exactly 8 letters or digits.'
+          }
 
           $msi = Join-Path $env:TEMP 'tightvnc.msi'
           Invoke-WebRequest 'https://www.tightvnc.com/download/2.8.85/tightvnc-2.8.85-gpl-setup-64bit.msi' -OutFile $msi
-          $msiArgs = '/i "{0}" /qn /norestart ADDLOCAL=Server SERVER_REGISTER_AS_SERVICE=1 SERVER_ADD_FIREWALL_EXCEPTION=1 SET_USEVNCAUTHENTICATION=1 VALUE_OF_USEVNCAUTHENTICATION=1 SET_PASSWORD=1 VALUE_OF_PASSWORD=$env:DESKTOP_PASSWORD' -f $msi
+          $msiArgs = @(
+            '/i', $msi, '/qn', '/norestart',
+            'ADDLOCAL=Server',
+            'SERVER_REGISTER_AS_SERVICE=1',
+            'SERVER_ADD_FIREWALL_EXCEPTION=1',
+            'SET_USEVNCAUTHENTICATION=1',
+            'VALUE_OF_USEVNCAUTHENTICATION=1',
+            'SET_PASSWORD=1',
+            "VALUE_OF_PASSWORD=$($env:DESKTOP_PASSWORD)"
+          )
           $proc = Start-Process msiexec.exe -ArgumentList $msiArgs -Wait -PassThru
           if ($proc.ExitCode -notin @(0, 3010)) { throw "TightVNC installation failed: $($proc.ExitCode)" }
 
