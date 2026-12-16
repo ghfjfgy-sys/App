@@ -1,0 +1,27 @@
+name: Cloud VM - Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner_os:
+        description: 'Windows Version'
+        required: true
+        default: 'windows-2022'
+      duration_minutes:
+        description: 'Session duration (minutes, max 350)'
+        required: true
+        default: '120'
+      access_mode:
+        description: 'Access Mode'
+        required: true
+        default: 'ssh'
+
+jobs:
+  cloud-vm:
+    runs-on: ${{ inputs.runner_os }}
+    timeout-minutes: 355
+    steps:
+      - name: Setup tmate Terminal
+        uses: mxschmitt/action-tmate@v3
+        with:
+          limit-access-to-actor: false
