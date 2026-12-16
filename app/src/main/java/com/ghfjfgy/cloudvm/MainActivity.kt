@@ -43,6 +43,7 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.util.zip.ZipInputStream
 import java.util.concurrent.TimeUnit
+import java.util.UUID
 
 enum class OsType(val displayName: String, val workflowFile: String, val versions: List<String>, val defaultMode: String) {
     LINUX("Linux (Ubuntu)", "vm-linux.yml", listOf("ubuntu-24.04", "ubuntu-22.04"), "novnc"),
@@ -60,6 +61,8 @@ class TokenStore(context: Context) {
     fun save(token: String, repo: String) { prefs.edit().putString("pat", token.trim()).putString("repo", repo.trim().ifEmpty { "ghfjfgy-sys/App" }).apply() }
     fun getToken(): String? = prefs.getString("pat", null)
     fun getRepo(): String = prefs.getString("repo", "ghfjfgy-sys/App") ?: "ghfjfgy-sys/App"
+    fun saveSessionPassword(password: String) { prefs.edit().putString("session_password", password).apply() }
+    fun getSessionPassword(): String? = prefs.getString("session_password", null)
     fun clear() { prefs.edit().clear().apply() }
 }
 
@@ -78,9 +81,9 @@ class GitHubApi(private val token: String, private val repo: String) {
         }
     }
 
-    suspend fun dispatchVm(os: OsType, ver: String, mins: Int, mode: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun dispatchVm(os: OsType, ver: String, mins: Int, mode: String, desktopPassword: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val payload = JSONObject().put("ref", "main").put("inputs", JSONObject().put("runner_os", ver).put("duration_minutes", mins.toString()).put("access_mode", mode))
+            val payload = JSONObject().put("ref", "main").put("inputs", JSONObject().put("runner_os", ver).put("duration_minutes", mins.toString()).put("access_mode", mode).put("desktop_password", desktopPassword))
             client.newCall(req("https://api.github.com/repos/$repo/actions/workflows/${os.workflowFile}/dispatches").post(payload.toString().toRequestBody(jsonType)).build()).execute().use { r ->
                 if (!r.isSuccessful) error("Error ${r.code}: ${r.body?.string()}")
             }
@@ -170,6 +173,7 @@ class MainActivity : ComponentActivity() {
                 var message by remember { mutableStateOf<String?>(null) }
                 var busy by remember { mutableStateOf(false) }
                 var viewerUrl by remember { mutableStateOf<String?>(null) }
+                var desktopPassword by remember { mutableStateOf(store.getSessionPassword() ?: UUID.randomUUID().toString().replace("-", "").take(8)) }
                 var selectedTab by remember { mutableIntStateOf(0) }
 
                 LaunchedEffect(Unit) {
@@ -235,13 +239,14 @@ class MainActivity : ComponentActivity() {
                                 0 -> DashboardScreen(
                                     Modifier.padding(padding), user!!.login, runs,
                                     selectedOs, { selectedOs = it }, selectedVersion, { selectedVersion = it },
-                                    duration, { duration = it }, mode, { mode = it }, busy, message,
+                                    duration, { duration = it }, mode, { mode = it }, desktopPassword, busy, message,
                                     onStart = {
                                         scope.launch {
                                             busy = true
                                             message = "جارٍ تجهيز " + selectedOs.displayName + "..."
-                                            api!!.dispatchVm(selectedOs, selectedVersion, duration, mode)
+                                            api!!.dispatchVm(selectedOs, selectedVersion, duration, mode, desktopPassword)
                                                 .onSuccess {
+                                                    store.saveSessionPassword(desktopPassword)
                                                     message = "تم إرسال طلب التشغيل إلى GitHub Actions."
                                                     delay(2500)
                                                     api!!.listRuns().onSuccess { runs = it }
@@ -338,7 +343,7 @@ private fun DashboardScreen(
     selectedVersion: String, onSelectVersion: (String) -> Unit,
     duration: Int, onDuration: (Int) -> Unit,
     mode: String, onMode: (String) -> Unit,
-    busy: Boolean, message: String?,
+    desktopPassword: String, busy: Boolean, message: String?,
     onStart: () -> Unit, onRefresh: () -> Unit,
     onOpen: (String) -> Unit, onCancel: (Long) -> Unit
 ) {
@@ -417,6 +422,8 @@ private fun DashboardScreen(
                         FilterChip(mode == "novnc", { onMode("novnc") }, label = { Text("سطح مكتب Web") }, modifier = Modifier.weight(1f))
                         FilterChip(mode == "ssh", { onMode("ssh") }, label = { Text("SSH / Terminal") }, modifier = Modifier.weight(1f))
                     }
+                    Text("كلمة مرور سطح المكتب (VNC): $desktopPassword", color = Color(0xFF1769E0), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text("احفظها؛ ستحتاجها عند فتح سطح المكتب. تُخزّن محلياً بصورة مشفّرة ولا تُطبع في سجل التشغيل.", color = Color(0xFF64718A), style = MaterialTheme.typography.bodySmall)
                     Button(onStart, enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) {
                         if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                         else Text("＋  تشغيل بيئة سحابية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -475,7 +482,6 @@ private fun RunCard(run: VmRun, onOpen: (String) -> Unit, onCancel: (Long) -> Un
                 StatusPill(run.status)
             }
             if (run.sshCommand != null) Text(run.sshCommand, color = Color(0xFF53627A), style = MaterialTheme.typography.bodySmall)
-            if (run.connectUrl?.contains("trycloudflare.com") == true) Text("كلمة مرور سطح المكتب: cloudvm", color = Color(0xFF64718A), style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { onOpen(run.connectUrl ?: run.htmlUrl) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) {
                     Text(if (run.connectUrl != null) "فتح الاتصال" else "عرض سجل التشغيل")
