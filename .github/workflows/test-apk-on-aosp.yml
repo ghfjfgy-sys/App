@@ -50,9 +50,9 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-options: -no-window -no-snapshot -wipe-data -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-metrics
-          env:
-            ANDROID_I_WANT_MY_TCG: "yes"
           disable-animations: true
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
           emulator-boot-timeout: 1200
           script: |
             set -euxo pipefail
