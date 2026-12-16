@@ -42,19 +42,6 @@ jobs:
           ls -lh app/build/outputs/apk/debug/app-debug.apk
           shasum -a 256 app/build/outputs/apk/debug/app-debug.apk | tee apk-sha256.txt
 
-      - name: Detect KVM acceleration and select emulator mode
-        id: kvm
-        shell: bash
-        run: |
-          set -euxo pipefail
-          if [ -e /dev/kvm ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
-            echo "options=-accel on" >> "$GITHUB_OUTPUT"
-            echo "KVM is available."
-          else
-            echo "options=-accel off" >> "$GITHUB_OUTPUT"
-            echo "KVM is unavailable; using software emulation."
-          fi
-
       - name: Boot clean Android emulator, install APK and launch app
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -62,7 +49,9 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-options: -no-window -no-snapshot -wipe-data -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none ${{ steps.kvm.outputs.options }}
+          emulator-options: -no-window -no-snapshot -wipe-data -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-metrics
+          env:
+            ANDROID_I_WANT_MY_TCG: "yes"
           disable-animations: true
           emulator-boot-timeout: 1200
           script: |
