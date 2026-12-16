@@ -244,9 +244,11 @@ class MainActivity : ComponentActivity() {
                                         scope.launch {
                                             busy = true
                                             message = "جارٍ تجهيز " + selectedOs.displayName + "..."
-                                            api!!.dispatchVm(selectedOs, selectedVersion, duration, mode, desktopPassword)
+                                            val sessionPassword = UUID.randomUUID().toString().replace("-", "").take(8)
+                                            desktopPassword = sessionPassword
+                                            store.saveSessionPassword(sessionPassword)
+                                            api!!.dispatchVm(selectedOs, selectedVersion, duration, mode, sessionPassword)
                                                 .onSuccess {
-                                                    store.saveSessionPassword(desktopPassword)
                                                     message = "تم إرسال طلب التشغيل إلى GitHub Actions."
                                                     delay(2500)
                                                     api!!.listRuns().onSuccess { runs = it }
