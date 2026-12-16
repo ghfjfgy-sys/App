@@ -17,10 +17,8 @@ permissions:
 jobs:
   aosp-install-launch-test:
     name: Build, install and launch on Android Emulator
-    # Linux hosted runners in this workflow do not expose KVM. The Android
-    # emulator therefore exits with "Software CPU emulation (-accel off) is
-    # not supported". macOS provides the native Hypervisor.framework backend.
-    runs-on: macos-15
+    # Use Intel macOS so the x86_64 Android emulator runs on a matching host architecture.
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - name: Checkout source
