@@ -46,7 +46,7 @@ import java.util.concurrent.TimeUnit
 
 enum class OsType(val displayName: String, val workflowFile: String, val versions: List<String>, val defaultMode: String) {
     LINUX("Linux (Ubuntu)", "vm-linux.yml", listOf("ubuntu-24.04", "ubuntu-22.04"), "novnc"),
-    WINDOWS("Windows", "vm-windows.yml", listOf("windows-2022", "windows-2025"), "ssh"),
+    WINDOWS("Windows", "vm-windows.yml", listOf("windows-2022", "windows-2025"), "novnc"),
     MACOS("macOS", "vm-macos.yml", listOf("macos-15", "macos-14"), "novnc"),
     AOSP("AOSP (Android)", "vm-aosp.yml", listOf("android-34", "android-33", "android-30"), "novnc")
 }
